@@ -30,6 +30,14 @@ from sqlglot.helper import seq_get
 from sqlglot.tokens import TokenType
 
 
+class Db2DefaultColumnConstraint(exp.Expression, exp.ColumnConstraintKind):
+    """
+    DEFAULT without a value. Db2 uses the default of the column's data type.
+    """
+
+    arg_types = {}
+
+
 class Db2Parser(parser.Parser):
     FUNCTIONS = {
         **parser.Parser.FUNCTIONS,
@@ -53,6 +61,29 @@ class Db2Parser(parser.Parser):
         *parser.Parser.TYPE_TOKENS,
         # Db2-specific types will be parsed as DataType with the name preserved
     }
+
+    CONSTRAINT_PARSERS = {
+        **parser.Parser.CONSTRAINT_PARSERS,
+        "DEFAULT": lambda self: self._parse_default(),
+        "WITH": lambda self: (
+            self._parse_default()
+            if self._match_text_seq("DEFAULT")
+            else parser.Parser.CONSTRAINT_PARSERS["WITH"](self)
+        ),
+    }
+
+    def _parse_default(self) -> exp.Expression:
+        """
+        Parse DEFAULT or WITH DEFAULT, with or without a value.
+        """
+        if not self._curr or self._match_set((TokenType.COMMA, TokenType.R_PAREN), advance=False):
+            return self.expression(Db2DefaultColumnConstraint())
+        # NULL is a default value, not a column option
+        if not self._match(TokenType.NULL, advance=False) and self._match_texts(
+            (*self.CONSTRAINT_PARSERS, "CONSTRAINT"), advance=False
+        ):
+            return self.expression(Db2DefaultColumnConstraint())
+        return parser.Parser.CONSTRAINT_PARSERS["DEFAULT"](self)
 
     # The isolation-clause is kept in an arg of its own rather than in "options":
     # other dialects write query options in their own syntax (T-SQL as OPTION(...)),
