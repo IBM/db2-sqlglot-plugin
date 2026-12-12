@@ -40,9 +40,9 @@ Name                       Stmts   Miss  Cover
 db2_sqlglot/__init__.py        8      2    75%
 db2_sqlglot/dialect.py        15      0   100%
 db2_sqlglot/generator.py      70      9    87%
-db2_sqlglot/parser.py         34      0   100%
+db2_sqlglot/parser.py         36      0   100%
 ----------------------------------------------
-TOTAL                        127     11    91%
+TOTAL                        129     11    91%
 ```
 
 ### Test Coverage

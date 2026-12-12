@@ -84,6 +84,11 @@ class Db2Parser(parser.Parser):
         """
         if not self._curr or self._match_set((TokenType.COMMA, TokenType.R_PAREN), advance=False):
             return self.expression(Db2DefaultColumnConstraint())
+        # NULL is a default value, not a column option
+        if not self._match(TokenType.NULL, advance=False) and self._match_texts(
+            (*self.CONSTRAINT_PARSERS, "CONSTRAINT"), advance=False
+        ):
+            return self.expression(Db2DefaultColumnConstraint())
         return parser.Parser.CONSTRAINT_PARSERS["DEFAULT"](self)
 
     NO_PAREN_FUNCTION_PARSERS = {
