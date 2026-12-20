@@ -40,6 +40,11 @@ LABELED_DURATION_UNITS = {
 
 _ADDITIVE = (TokenType.PLUS, TokenType.DASH)
 
+class Db2PreviousValueFor(exp.Expression):
+    """
+    PREVIOUS VALUE FOR sequence.
+    """
+
 
 class Db2Parser(parser.Parser):
     # Db2 application-period temporal tables: FOR BUSINESS_TIME AS OF / FROM ... TO / BETWEEN
@@ -70,6 +75,57 @@ class Db2Parser(parser.Parser):
         *parser.Parser.TYPE_TOKENS,
         # Db2-specific types will be parsed as DataType with the name preserved
     }
+
+    NO_PAREN_FUNCTION_PARSERS = {
+        **parser.Parser.NO_PAREN_FUNCTION_PARSERS,
+        "NEXT": lambda self: self._parse_sequence_reference(exp.NextValueFor),
+        "PREVIOUS": lambda self: self._parse_sequence_reference(Db2PreviousValueFor),
+    }
+
+    def _parse_sequence_reference(
+        self, expression_class: t.Type[exp.Expression]
+    ) -> t.Optional[exp.Expression]:
+        """
+        Parse NEXT VALUE FOR or PREVIOUS VALUE FOR a sequence. Without VALUE FOR, NEXT and
+        PREVIOUS are parsed as a function call or an identifier.
+        """
+        if not self._match_text_seq("VALUE", "FOR"):
+            self._retreat(self._index - 1)
+            return self._parse_function_call(optional_parens=False)
+        return self.expression(expression_class(this=self._parse_column()))
+
+    # The isolation-clause is kept in an arg of its own rather than in "options":
+    # other dialects write query options in their own syntax (T-SQL as OPTION(...)),
+    # and DELETE has no options.
+    QUERY_MODIFIER_PARSERS = {
+        **parser.Parser.QUERY_MODIFIER_PARSERS,
+        TokenType.WITH: lambda self: ("isolation", self._parse_isolation_clause()),
+    }
+
+    SET_OP_MODIFIERS = {*parser.Parser.SET_OP_MODIFIERS, "isolation"}
+
+    STATEMENT_PARSERS = {
+        **parser.Parser.STATEMENT_PARSERS,
+        TokenType.DELETE: lambda self: self._parse_isolation(self._parse_delete()),
+        TokenType.UPDATE: lambda self: self._parse_isolation(self._parse_update()),
+    }
+
+    def _parse_isolation(self, expression: exp.Expression) -> exp.Expression:
+        """
+        Parse the isolation-clause at the end of an UPDATE or DELETE statement.
+        """
+        expression.set("isolation", self._parse_isolation_clause())
+        return expression
+
+    def _parse_isolation_clause(self) -> t.Optional[exp.Var]:
+        """
+        Parse the isolation-clause WITH UR, WITH CS, WITH RR or WITH RS.
+        """
+        index = self._index
+        if self._match(TokenType.WITH) and self._match_texts(("UR", "CS", "RR", "RS")):
+            return exp.var(self._prev.text.upper())
+        self._retreat(index)
+        return None
 
     def _parse_factor(self, *args: t.Any, **kwargs: t.Any) -> t.Optional[exp.Expr]:
         """Parse a factor, then a Db2 labeled duration unit that follows it (``3 DAYS``).

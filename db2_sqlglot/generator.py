@@ -37,6 +37,8 @@ from sqlglot.dialects.dialect import (
     trim_sql,
 )
 
+from db2_sqlglot.parser import Db2PreviousValueFor
+
 # Interval units that have a Db2 labeled duration, keyed by singular or plural spelling.
 _DURATION_UNIT_OF = {
     f"{unit}{suffix}": unit
@@ -156,7 +158,24 @@ class Db2(generator.Generator):
         exp.TimeToStr: rename_func("VARCHAR_FORMAT"),
         exp.TryCast: no_trycast_sql,
         exp.Trim: trim_sql,
+        Db2PreviousValueFor: lambda self, e: f"PREVIOUS VALUE FOR {self.sql(e, 'this')}",
     }
+
+    def isolation_modifier(self, expression: exp.Expression) -> str:
+        """
+        Generate the isolation-clause of a statement, if it has one.
+        """
+        isolation = self.sql(expression, "isolation")
+        return self.seg(f"WITH {isolation}") if isolation else ""
+
+    def query_modifiers(self, expression: exp.Expression, *sqls: str) -> str:
+        return f"{super().query_modifiers(expression, *sqls)}{self.isolation_modifier(expression)}"
+
+    def update_sql(self, expression: exp.Update) -> str:
+        return f"{super().update_sql(expression)}{self.isolation_modifier(expression)}"
+
+    def delete_sql(self, expression: exp.Delete) -> str:
+        return f"{super().delete_sql(expression)}{self.isolation_modifier(expression)}"
 
     # Note: Db2-specific types (GRAPHIC, VARGRAPHIC, DBCLOB) are automatically
     # handled by SQLGlot's default datatype_sql() when parsed as USERDEFINED
