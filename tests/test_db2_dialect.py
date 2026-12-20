@@ -34,7 +34,7 @@ This test suite validates the Db2 dialect implementation including:
 
 import unittest
 
-from sqlglot import ErrorLevel, exp, parse_one
+from sqlglot import ErrorLevel, __version_tuple__, exp, parse_one
 
 # Import the dialect to ensure it's registered
 from db2_sqlglot import Db2  # noqa: F401
@@ -784,6 +784,28 @@ class TestDb2(Validator):
             read={"postgres": "SELECT ts - INTERVAL '2' HOUR FROM t"},
         )
 
+        # Numeric amounts keep their value and sign in other dialects
+        self.validate_all(
+            "SELECT check_in + 3 DAYS FROM r",
+            write={
+                "oracle": "SELECT check_in + INTERVAL '3' DAY FROM r",
+                "postgres": "SELECT check_in + INTERVAL '3 DAY' FROM r",
+            },
+        )
+        for amount in ("-3", "(-3)"):
+            with self.subTest(amount):
+                self.validate_all(
+                    f"SELECT d - {amount} DAYS FROM t",
+                    write={
+                        "db2": "SELECT d - (-3) DAYS FROM t",
+                        "oracle": "SELECT d - INTERVAL '-3' DAY FROM t",
+                        "postgres": "SELECT d - INTERVAL '-3 DAY' FROM t",
+                    },
+                )
+        self.validate_identity("SELECT ts + 1.5 SECONDS FROM t")
+        self.validate_identity("SELECT d + 1E1 DAYS FROM t")
+
+    @unittest.skipIf(__version_tuple__ < (30, 23), "temporal queries need sqlglot 30.23 or later")
     def test_temporal_queries(self):
         """Db2 system-period and application-period (BUSINESS_TIME) temporal table queries.
 

@@ -37,15 +37,9 @@ from sqlglot.dialects.dialect import (
     trim_sql,
 )
 
-from db2_sqlglot.parser import Db2PreviousValueFor
+from db2_sqlglot.parser import LABELED_DURATION_UNITS, Db2PreviousValueFor
 
-# Interval units that have a Db2 labeled duration, keyed by singular or plural spelling.
-_DURATION_UNIT_OF = {
-    f"{unit}{suffix}": unit
-    for unit in ("YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND", "MICROSECOND")
-    for suffix in ("", "S")
-}
-_NUMBER = re.compile(r"-?\d+(\.\d+)?")
+_NUMBER = re.compile(r"-?\d+(\.\d+)?(E[+-]?\d+)?", re.IGNORECASE)
 # Operands a labeled duration accepts without parentheses (constant, column, host variable, ...)
 _DURATION_OPERANDS = (exp.Literal, exp.Column, exp.Placeholder, exp.Paren, exp.Func)
 
@@ -208,7 +202,7 @@ class Db2(generator.Generator):
         unit = expression.args.get("unit")
         value = expression.this
         unit_name = unit.name.upper() if isinstance(unit, exp.Var) else ""
-        unit_name = _DURATION_UNIT_OF.get(unit_name, "")
+        unit_name = LABELED_DURATION_UNITS.get(unit_name, "")
         if not unit_name or value is None:
             return super().interval_sql(expression)
 

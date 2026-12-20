@@ -40,6 +40,21 @@ LABELED_DURATION_UNITS = {
 
 _ADDITIVE = (TokenType.PLUS, TokenType.DASH)
 
+
+def _duration_amount(amount: exp.Expression) -> exp.Expression:
+    """
+    Store a numeric amount (3, -3 or (-3)) as a string literal, as sqlglot does for
+    INTERVAL '3' DAY, so that other dialects can write it. Other amounts are kept as they are.
+    """
+    number = amount.unnest()
+    sign = ""
+    if isinstance(number, exp.Neg):
+        sign, number = "-", number.this
+    if isinstance(number, exp.Literal) and not number.is_string:
+        return exp.Literal.string(f"{sign}{number.name}")
+    return amount
+
+
 class Db2PreviousValueFor(exp.Expression):
     """
     PREVIOUS VALUE FOR sequence.
@@ -49,7 +64,8 @@ class Db2PreviousValueFor(exp.Expression):
 class Db2Parser(parser.Parser):
     # Db2 application-period temporal tables: FOR BUSINESS_TIME AS OF / FROM ... TO / BETWEEN
     VERSION_PHRASES = {
-        **parser.Parser.VERSION_PHRASES,
+        # sqlglot only has this table since 30.15
+        **getattr(parser.Parser, "VERSION_PHRASES", {}),
         ("FOR", "BUSINESS_TIME"): "BUSINESS_TIME",
     }
 
@@ -148,4 +164,4 @@ class Db2Parser(parser.Parser):
             return this
 
         self._advance()
-        return self.expression(exp.Interval(this=this, unit=exp.var(unit)))
+        return self.expression(exp.Interval(this=_duration_amount(this), unit=exp.var(unit)))
