@@ -34,7 +34,7 @@ This test suite validates the Db2 dialect implementation including:
 
 import unittest
 
-from sqlglot import ErrorLevel, parse_one
+from sqlglot import ErrorLevel, exp, parse_one
 
 # Import the dialect to ensure it's registered
 from db2_sqlglot import Db2  # noqa: F401
@@ -710,6 +710,66 @@ class TestDb2(Validator):
         self.validate_all(
             "SELECT JSON_OBJECT('key' VALUE val) FROM t",
             read={"tsql": "SELECT JSON_OBJECT('key': val) FROM t"},
+        )
+
+    def test_default_without_value(self):
+        """Test WITH DEFAULT and DEFAULT without a value"""
+        self.validate_identity("CREATE TABLE t (a TIMESTAMP NOT NULL DEFAULT, b INTEGER)")
+        self.validate_identity("CREATE TABLE t (a INTEGER NOT NULL DEFAULT)")
+        self.validate_identity("ALTER TABLE t ADD COLUMN c INTEGER NOT NULL DEFAULT")
+        self.validate_all(
+            "CREATE TABLE t (a TIMESTAMP NOT NULL WITH DEFAULT, b INTEGER)",
+            write={"db2": "CREATE TABLE t (a TIMESTAMP NOT NULL DEFAULT, b INTEGER)"},
+        )
+        self.validate_all(
+            "CREATE TABLE t (a INTEGER NOT NULL WITH DEFAULT 0)",
+            write={
+                "db2": "CREATE TABLE t (a INTEGER NOT NULL DEFAULT 0)",
+                "mysql": "CREATE TABLE t (a INT NOT NULL DEFAULT 0)",
+                "postgres": "CREATE TABLE t (a INT NOT NULL DEFAULT 0)",
+                "snowflake": "CREATE TABLE t (a INT NOT NULL DEFAULT 0)",
+                "spark": "CREATE TABLE t (a INT NOT NULL DEFAULT 0)",
+                "tsql": "CREATE TABLE t (a INTEGER NOT NULL DEFAULT 0)",
+            },
+        )
+
+        # DEFAULT without a value, followed by another column option
+        create = self.validate_identity(
+            "CREATE TABLE t (a INTEGER WITH DEFAULT NOT NULL)",
+            "CREATE TABLE t (a INTEGER DEFAULT NOT NULL)",
+        )
+        self.assertIsNotNone(create.find(exp.NotNullColumnConstraint))
+        create = self.validate_identity("CREATE TABLE t (a INTEGER NOT NULL DEFAULT UNIQUE)")
+        self.assertIsNotNone(create.find(exp.UniqueColumnConstraint))
+        self.validate_identity("CREATE TABLE t (a INTEGER NOT NULL DEFAULT PRIMARY KEY)")
+        self.validate_identity("CREATE TABLE t (a INTEGER NOT NULL DEFAULT CHECK (a >= 0))")
+        self.validate_identity("CREATE TABLE t (a INTEGER NOT NULL DEFAULT REFERENCES u (a))")
+        self.validate_identity(
+            "CREATE TABLE t (a INTEGER NOT NULL DEFAULT CONSTRAINT c CHECK (a >= 0))"
+        )
+
+        # NULL and string literals are default values
+        self.validate_all(
+            "CREATE TABLE t (a INTEGER DEFAULT NULL)",
+            write={
+                "db2": "CREATE TABLE t (a INTEGER DEFAULT NULL)",
+                "mysql": "CREATE TABLE t (a INT DEFAULT NULL)",
+                "postgres": "CREATE TABLE t (a INT DEFAULT NULL)",
+                "snowflake": "CREATE TABLE t (a INT DEFAULT NULL)",
+                "spark": "CREATE TABLE t (a INT DEFAULT NULL)",
+                "tsql": "CREATE TABLE t (a INTEGER DEFAULT NULL)",
+            },
+        )
+        self.validate_all(
+            "CREATE TABLE t (a VARCHAR(10) DEFAULT 'NOT')",
+            write={
+                "db2": "CREATE TABLE t (a VARCHAR(10) DEFAULT 'NOT')",
+                "mysql": "CREATE TABLE t (a VARCHAR(10) DEFAULT 'NOT')",
+                "postgres": "CREATE TABLE t (a VARCHAR(10) DEFAULT 'NOT')",
+                "snowflake": "CREATE TABLE t (a VARCHAR(10) DEFAULT 'NOT')",
+                "spark": "CREATE TABLE t (a VARCHAR(10) DEFAULT 'NOT')",
+                "tsql": "CREATE TABLE t (a VARCHAR(10) DEFAULT 'NOT')",
+            },
         )
 
     def test_sequence_reference(self):
